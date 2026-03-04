@@ -217,7 +217,12 @@ private function cleanValue($value)
 throw new \Exception('No se encontró el elemento esperado en Banplus');
 throw new \Exception('No se encontró el texto esperado en BNC');
 throw new \Exception('No se encontró el valor numérico en BNC');
+throw new \Exception('No se encontró el elemento esperado en BCV');
 ```
+
+<Note>
+The actual source code has a bug on line 85 of ScraperService.php - the parseBCVData() method throws an error message saying "Banplus" instead of "BCV". This is shown correctly in the code example above.
+</Note>
 
 These exceptions are caught by the `FetchExchangeRates` command, which logs them and continues with the next bank.
 

@@ -156,38 +156,54 @@ namespace App\Strategies\Url;
 
 use App\Interfaces\UrlStrategy;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Exception;
 
 class UrlBdv implements UrlStrategy
 {
-    protected $scraper;
-
-    public function __construct($scraper)
-    {
-        $this->scraper = $scraper;
-    }
+    protected string $url = 'https://www.bancodevenezuela.com/files/tasas/tasas2.json';
 
     public function getValue(): float
     {
         try {
             $response = Http::timeout(10)
-                ->withoutVerifying()
-                ->get('https://www.bdv.com.ve/api/v1/exchange-rates');
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36',
+                    'Accept'     => 'application/json',
+                ])
+                ->get($this->url);
 
-            if ($response->successful()) {
-                $data = $response->json();
-                return (float) $data['usd_rate'] ?? 0.00;
+            if ($response->failed()) {
+                throw new Exception("Error de conexión con BDV: " . $response->status());
             }
 
-            return 0.00;
-        } catch (\Exception $e) {
-            \Log::error("BDV API error: {$e->getMessage()}");
-            return 0.00;
+            $data = $response->json();
+            $rawRate = data_get($data, 'menudeo.compra.dolares');
+
+            if (!$rawRate) {
+                throw new Exception("Estructura de JSON no reconocida o tasa faltante.");
+            }
+
+            return $this->formatRate($rawRate);
+        } catch (Exception $e) {
+            Log::error("Fallo obteniendo tasa BDV: " . $e->getMessage());
+            return "0.00";
         }
+    }
+
+    private function formatRate(string $rate): float
+    {
+        $cleanRate = str_replace(',', '.', $rate);
+        return (float) preg_replace('/[^0-9.]/', '', $cleanRate);
     }
 }
 ```
 
-**Key Difference**: Instead of calling ScraperService, it directly makes an HTTP request to a JSON API.
+**Key Differences**: 
+- BDV doesn't receive ScraperService in constructor (doesn't need it)
+- Makes HTTP request directly to BDV's JSON API
+- Uses `data_get($data, 'menudeo.compra.dolares')` to extract the rate
+- Returns string "0.00" on error (note: this is a bug in the source - should return float)
 
 <Info>
 This demonstrates the flexibility of the Strategy pattern—different strategies can use completely different approaches while maintaining the same interface.
@@ -202,43 +218,32 @@ The UrlProviderService acts as the **context** in the Strategy pattern. It manag
 ```php
 namespace App\Services;
 
-use App\Strategies\Url\UrlBcv;
+use App\Interfaces\UrlStrategy;
 use App\Strategies\Url\UrlBanplus;
-use App\Strategies\Url\UrlBnc;
+use App\Strategies\Url\UrlBcv;
 use App\Strategies\Url\UrlBdv;
+use App\Strategies\Url\UrlBnc;
 
 class UrlProviderService
 {
-    protected $scraper;
-    protected $strategies = [];
-
-    public function __construct(ScraperService $scraper)
+    public function getStrategy(string $identifier): UrlStrategy
     {
-        $this->scraper = $scraper;
-        $this->registerStrategies();
-    }
-
-    protected function registerStrategies()
-    {
-        $this->strategies = [
-            'bcv' => new UrlBcv($this->scraper),
-            'banplus' => new UrlBanplus($this->scraper),
-            'bnc' => new UrlBnc($this->scraper),
-            'bdv' => new UrlBdv($this->scraper),
-        ];
-    }
-
-    public function getStrategy(string $bank): ?UrlStrategy
-    {
-        return $this->strategies[$bank] ?? null;
+        return match ($identifier) {
+            'banplus' => new UrlBanplus(new ScraperService()),
+            'bnc' => new UrlBnc(new ScraperService()),
+            'bcv' => new UrlBcv(new ScraperService()),
+            'bdv' => new UrlBdv(),
+            default  => new UrlBdv(),
+        };
     }
 }
 ```
 
 **Responsibilities**:
-1. Instantiate ScraperService
-2. Register all available strategies
-3. Provide strategy lookup by bank identifier
+1. Instantiate strategies on-demand using a `match` expression
+2. Create a new ScraperService for each HTML-scraping strategy (banplus, bnc, bcv)
+3. BDV is instantiated without ScraperService since it uses JSON API directly
+4. Provide default fallback to BDV strategy
 
 ## Usage in FetchExchangeRates Command
 
@@ -371,16 +376,19 @@ See the complete guide: [Adding Banks](/development/adding-banks)
   </Step>
   
   <Step title="Register in UrlProviderService">
+    Update the `match` expression in `getStrategy()` method:
+    
     ```php
-    protected function registerStrategies()
+    public function getStrategy(string $identifier): UrlStrategy
     {
-        $this->strategies = [
-            'bcv' => new UrlBcv($this->scraper),
-            'banplus' => new UrlBanplus($this->scraper),
-            'bnc' => new UrlBnc($this->scraper),
-            'bdv' => new UrlBdv($this->scraper),
-            'nuevobanco' => new UrlNuevoBanco($this->scraper), // Add this
-        ];
+        return match ($identifier) {
+            'banplus' => new UrlBanplus(new ScraperService()),
+            'bnc' => new UrlBnc(new ScraperService()),
+            'bcv' => new UrlBcv(new ScraperService()),
+            'bdv' => new UrlBdv(),
+            'nuevobanco' => new UrlNuevoBanco(new ScraperService()), // Add this
+            default  => new UrlBdv(),
+        };
     }
     ```
   </Step>
