@@ -1,0 +1,211 @@
+---
+title: 'Get Current Rates'
+description: "Retrieve today's exchange rates from all available banks"
+api: 'GET /'
+---
+
+## Endpoint
+
+```http
+GET /
+```
+
+Retrieves the most recent exchange rates from all available Venezuelan banks for today's date.
+
+## Parameters
+
+This endpoint does not accept any parameters.
+
+## Response
+
+<ResponseField name="message" type="string" required>
+  Status message indicating the result of the query. Returns `"Consulta exitosa"` on success.
+</ResponseField>
+
+<ResponseField name="bcv" type="object">
+  Exchange rate data from Banco Central de Venezuela.
+  
+  <Expandable title="properties">
+    <ResponseField name="value" type="string">
+      The exchange rate value as a decimal string with up to 4 decimal places.
+    </ResponseField>
+    <ResponseField name="date" type="string">
+      The date of the rate in `YYYY-MM-DD` format.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="banplus" type="object">
+  Exchange rate data from Banplus Banco Universal.
+  
+  <Expandable title="properties">
+    <ResponseField name="value" type="string">
+      The exchange rate value as a decimal string with up to 4 decimal places.
+    </ResponseField>
+    <ResponseField name="date" type="string">
+      The date of the rate in `YYYY-MM-DD` format.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="bnc" type="object">
+  Exchange rate data from Banco Nacional de Crédito.
+  
+  <Expandable title="properties">
+    <ResponseField name="value" type="string">
+      The exchange rate value as a decimal string with up to 4 decimal places.
+    </ResponseField>
+    <ResponseField name="date" type="string">
+      The date of the rate in `YYYY-MM-DD` format.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="bdv" type="object">
+  Exchange rate data from Banco de Venezuela.
+  
+  <Expandable title="properties">
+    <ResponseField name="value" type="string">
+      The exchange rate value as a decimal string with up to 4 decimal places.
+    </ResponseField>
+    <ResponseField name="date" type="string">
+      The date of the rate in `YYYY-MM-DD` format.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Caching
+
+<Info>
+This endpoint caches results for **1 hour (3600 seconds)** based on the current date. The cache key format is: `tasas_bancos_YYYY-MM-DD`
+</Info>
+
+Repeated requests within the same hour will return the cached response without querying the database.
+
+## Example Request
+
+<CodeGroup>
+
+```bash cURL
+curl -X GET https://your-domain.com/api/ \
+  -H "Accept: application/json"
+```
+
+```javascript JavaScript
+fetch('https://your-domain.com/api/', {
+  method: 'GET',
+  headers: {
+    'Accept': 'application/json'
+  }
+})
+  .then(response => response.json())
+  .then(data => console.log(data))
+  .catch(error => console.error('Error:', error));
+```
+
+```python Python
+import requests
+
+url = "https://your-domain.com/api/"
+headers = {"Accept": "application/json"}
+
+response = requests.get(url, headers=headers)
+data = response.json()
+print(data)
+```
+
+```php PHP
+<?php
+$url = "https://your-domain.com/api/";
+
+$ch = curl_init($url);
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    'Accept: application/json'
+]);
+
+$response = curl_exec($ch);
+curl_close($ch);
+
+$data = json_decode($response, true);
+print_r($data);
+?>
+```
+
+</CodeGroup>
+
+## Example Response
+
+<CodeGroup>
+
+```json 200 - Success
+{
+  "message": "Consulta exitosa",
+  "bcv": {
+    "value": "45.2500",
+    "date": "2026-03-04"
+  },
+  "banplus": {
+    "value": "45.3000",
+    "date": "2026-03-04"
+  },
+  "bnc": {
+    "value": "45.2800",
+    "date": "2026-03-04"
+  },
+  "bdv": {
+    "value": "45.2600",
+    "date": "2026-03-04"
+  }
+}
+```
+
+```json 404 - No Data Available
+{
+  "message": "Tasas no disponibles aún"
+}
+```
+
+</CodeGroup>
+
+## Error Cases
+
+<Warning>
+**404 Not Found** - Returned when no exchange rates are available for today's date. This typically happens early in the morning before the scraping process has completed.
+</Warning>
+
+The API returns the error from ScraperController.php:30:
+
+```json
+{
+  "message": "Tasas no disponibles aún"
+}
+```
+
+## Response Status Codes
+
+| Status Code | Description |
+|-------------|-------------|
+| 200 | Success - Returns exchange rates for all available banks |
+| 404 | Not Found - No rates available for today |
+
+## Implementation Details
+
+The endpoint is implemented in `app/Http/Controllers/Api/ScraperController.php:15-40` and:
+
+1. Generates a unique cache key based on today's date
+2. Queries the database for records where `date = today`
+3. Groups results by `source` (bank identifier)
+4. Returns all bank rates in a single response
+5. Caches the result for 1 hour
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Get Historical Rates" icon="clock" href="/api/get-historical-rates">
+    Query rates for specific dates
+  </Card>
+  <Card title="Error Handling" icon="triangle-exclamation" href="/api/error-handling">
+    Learn how to handle API errors
+  </Card>
+</CardGroup>

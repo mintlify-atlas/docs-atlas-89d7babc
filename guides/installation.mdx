@@ -1,0 +1,499 @@
+---
+title: Installation Guide
+description: Complete step-by-step installation instructions for Mi API BCV
+---
+
+## System Requirements
+
+Before installing Mi API BCV, ensure your system meets these requirements:
+
+### Required
+
+- **PHP**: 8.2 or higher
+- **Composer**: Latest version (2.x)
+- **Database**: One of the following:
+  - SQLite 3.8.8+ (default, easiest setup)
+  - MySQL 5.7+ / MariaDB 10.3+
+  - PostgreSQL 10.0+
+- **PHP Extensions**:
+  - BCMath
+  - Ctype
+  - cURL
+  - DOM
+  - Fileinfo
+  - JSON
+  - Mbstring
+  - OpenSSL
+  - PCRE
+  - PDO
+  - Tokenizer
+  - XML
+
+### Recommended
+
+- **Git**: For cloning and version control
+- **Node.js & NPM**: If you plan to customize frontend assets
+- **Redis**: For better cache performance (optional)
+- **Supervisor**: For queue workers in production (optional)
+
+### Checking PHP Requirements
+
+```bash
+# Check PHP version
+php -v
+
+# Check installed extensions
+php -m
+
+# Check Composer version
+composer --version
+```
+
+<Note>
+If you're missing extensions, install them using your system's package manager (apt, yum, brew, etc.).
+</Note>
+
+## Installation Steps
+
+<Steps>
+
+<Step title="Clone the Repository">
+
+Clone the Mi API BCV repository to your local machine:
+
+```bash
+git clone https://github.com/yourusername/mi-api-bcv.git
+cd mi-api-bcv
+```
+
+Alternatively, download and extract the ZIP file if not using Git.
+</Step>
+
+<Step title="Install PHP Dependencies">
+
+Use Composer to install all required PHP packages:
+
+```bash
+composer install
+```
+
+This installs:
+- Laravel 12 framework
+- Symfony DomCrawler for web scraping
+- Symfony CSS Selector for HTML parsing
+- Laravel Sanctum for API authentication
+- Other Laravel dependencies
+
+<Info>
+The first installation may take a few minutes depending on your internet connection.
+</Info>
+</Step>
+
+<Step title="Create Environment File">
+
+Copy the example environment file:
+
+```bash
+cp .env.example .env
+```
+
+This creates your `.env` configuration file with default settings.
+</Step>
+
+<Step title="Generate Application Key">
+
+Generate a unique application encryption key:
+
+```bash
+php artisan key:generate
+```
+
+This updates the `APP_KEY` in your `.env` file. This key is used for:
+- Session encryption
+- Password hashing
+- Data encryption
+
+<Warning>
+Never share your APP_KEY publicly or commit it to version control.
+</Warning>
+</Step>
+
+<Step title="Configure Database">
+
+**Option A: SQLite (Recommended for Development)**
+
+Create the SQLite database file:
+
+```bash
+touch database/database.sqlite
+```
+
+Verify `.env` settings:
+```env
+DB_CONNECTION=sqlite
+```
+
+**Option B: MySQL**
+
+Create a MySQL database:
+
+```sql
+CREATE DATABASE mi_api_bcv CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Update `.env`:
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=mi_api_bcv
+DB_USERNAME=your_username
+DB_PASSWORD=your_password
+```
+
+**Option C: PostgreSQL**
+
+Create a PostgreSQL database:
+
+```sql
+CREATE DATABASE mi_api_bcv;
+```
+
+Update `.env`:
+```env
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=mi_api_bcv
+DB_USERNAME=your_username
+DB_PASSWORD=your_password
+```
+</Step>
+
+<Step title="Run Database Migrations">
+
+Create all necessary database tables:
+
+```bash
+php artisan migrate
+```
+
+This creates:
+- `reference_records` - Stores exchange rate data
+- `cache` - Stores cached responses
+- `cache_locks` - Handles cache locking
+- `jobs` - Manages queue jobs
+- `job_batches` - Tracks batch jobs
+- `failed_jobs` - Logs failed queue jobs
+- `sessions` - Stores session data
+- `users` - User authentication (optional)
+- `personal_access_tokens` - API tokens (optional)
+
+Expected output:
+```
+INFO  Preparing database.
+
+Creating migration table ............................ 15.12ms DONE
+
+INFO  Running migrations.
+
+0001_01_01_000000_create_users_table ................ 10.45ms DONE
+0001_01_01_000001_create_cache_table ................ 8.23ms DONE
+0001_01_01_000002_create_jobs_table ................. 7.89ms DONE
+2026_01_27_133458_create_personal_access_tokens_table 6.12ms DONE
+2026_01_28_203351_create_reference_records_table .... 5.67ms DONE
+```
+</Step>
+
+<Step title="Set File Permissions">
+
+Ensure Laravel can write to storage and cache directories:
+
+```bash
+# Linux/macOS
+chmod -R 775 storage bootstrap/cache
+chown -R www-data:www-data storage bootstrap/cache
+
+# Or for development
+chmod -R 777 storage bootstrap/cache
+```
+
+<Warning>
+777 permissions are only for development. Use 775 with proper ownership in production.
+</Warning>
+</Step>
+
+<Step title="Configure Cache">
+
+The default `.env` uses database caching:
+
+```env
+CACHE_STORE=database
+```
+
+No additional setup needed. For Redis caching, see the [Configuration Guide](/guides/configuration).
+</Step>
+
+<Step title="Fetch Initial Exchange Rates">
+
+Populate the database with current exchange rates:
+
+```bash
+php artisan rates:update
+```
+
+Expected output:
+```
+Iniciando actualización de tasas...
+Banco bdv procesado.
+Banco banplus procesado.
+Banco bnc procesado.
+Banco bcv procesado.
+Tasas actualizadas exitosamente.
+```
+
+<Info>
+This command scrapes all four banks and stores their current rates. It may take 10-30 seconds depending on network speed.
+</Info>
+</Step>
+
+<Step title="Start Development Server">
+
+Launch the built-in PHP development server:
+
+```bash
+php artisan serve
+```
+
+The API is now accessible at:
+```
+http://localhost:8000
+```
+
+Alternatively, specify a different port:
+```bash
+php artisan serve --port=8080
+```
+</Step>
+
+</Steps>
+
+## Verify Installation
+
+### Test API Endpoint
+
+```bash
+curl http://localhost:8000/
+```
+
+Expected response:
+```json
+{
+  "message": "Consulta exitosa",
+  "bdv": {
+    "value": 45.26,
+    "date": "2026-03-04"
+  },
+  "banplus": {
+    "value": 45.30,
+    "date": "2026-03-04"
+  },
+  "bnc": {
+    "value": 45.28,
+    "date": "2026-03-04"
+  },
+  "bcv": {
+    "value": 45.25,
+    "date": "2026-03-04"
+  }
+}
+```
+
+### Check Database
+
+```bash
+php artisan tinker
+```
+
+```php
+// Count stored records
+App\Models\ReferenceRecord::count();
+// Should return: 4 (one for each bank)
+
+// View all records
+App\Models\ReferenceRecord::all();
+```
+
+### Test Specific Bank
+
+```bash
+curl http://localhost:8000/info/2026-03-04/bcv
+```
+
+Should return only BCV data.
+
+## Post-Installation
+
+### Set Up Scheduled Tasks
+
+To automatically update rates, configure the Laravel scheduler:
+
+**Linux/macOS**:
+
+```bash
+crontab -e
+```
+
+Add:
+```cron
+* * * * * cd /path/to/mi-api-bcv && php artisan schedule:run >> /dev/null 2>&1
+```
+
+**Windows**:
+
+Use Task Scheduler to run every minute:
+```
+Program: C:\path\to\php.exe
+Arguments: artisan schedule:run
+Start in: C:\path\to\mi-api-bcv
+```
+
+### Configure Logging
+
+Logs are stored in `storage/logs/laravel.log`. To monitor:
+
+```bash
+tail -f storage/logs/laravel.log
+```
+
+### Optional: Install Node Dependencies
+
+If you plan to customize frontend assets:
+
+```bash
+npm install
+npm run build
+```
+
+## Common Installation Issues
+
+<Accordion title="Composer install fails">
+**Problem**: Composer can't install dependencies
+
+**Solutions**:
+1. Update Composer: `composer self-update`
+2. Clear Composer cache: `composer clear-cache`
+3. Increase memory limit: `php -d memory_limit=-1 $(which composer) install`
+4. Check PHP version: `php -v` (must be 8.2+)
+</Accordion>
+
+<Accordion title="Migration fails">
+**Problem**: `php artisan migrate` returns errors
+
+**Solutions**:
+1. Verify database connection in `.env`
+2. Test connection: `php artisan tinker` then `DB::connection()->getPdo();`
+3. Check database exists: `mysql -u root -p` then `SHOW DATABASES;`
+4. For SQLite: Ensure `database/database.sqlite` exists and is writable
+5. Reset migrations: `php artisan migrate:fresh` (WARNING: deletes all data)
+</Accordion>
+
+<Accordion title="Permission denied errors">
+**Problem**: Laravel can't write to directories
+
+**Solutions**:
+```bash
+# Linux/macOS
+sudo chown -R $USER:www-data storage bootstrap/cache
+chmod -R 775 storage bootstrap/cache
+
+# Or development only
+chmod -R 777 storage bootstrap/cache
+```
+</Accordion>
+
+<Accordion title="rates:update command fails">
+**Problem**: Scraping command returns errors
+
+**Solutions**:
+1. Check internet connection
+2. Verify cURL extension: `php -m | grep curl`
+3. Check logs: `tail -f storage/logs/laravel.log`
+4. Test individual bank in tinker:
+```php
+php artisan tinker
+$service = new \App\Services\UrlProviderService();
+$service->getStrategy('bcv')->getValue();
+```
+</Accordion>
+
+<Accordion title="Port 8000 already in use">
+**Problem**: `php artisan serve` fails
+
+**Solutions**:
+1. Use different port: `php artisan serve --port=8080`
+2. Kill existing process:
+   - Linux/macOS: `lsof -ti:8000 | xargs kill`
+   - Windows: `netstat -ano | findstr :8000` then `taskkill /PID <pid> /F`
+</Accordion>
+
+## Directory Structure
+
+After installation, your directory structure should look like:
+
+```
+mi-api-bcv/
+├── app/
+│   ├── Console/Commands/
+│   │   └── FetchExchangeRates.php
+│   ├── Http/Controllers/Api/
+│   │   └── ScraperController.php
+│   ├── Models/
+│   │   └── ReferenceRecord.php
+│   ├── Observers/
+│   │   └── ReferenceObserver.php
+│   ├── Services/
+│   │   ├── ScraperService.php
+│   │   └── UrlProviderService.php
+│   └── Strategies/Url/
+│       ├── UrlBcv.php
+│       ├── UrlBanplus.php
+│       ├── UrlBnc.php
+│       └── UrlBdv.php
+├── bootstrap/
+├── config/
+├── database/
+│   ├── migrations/
+│   └── database.sqlite
+├── public/
+├── resources/
+├── routes/
+│   ├── api.php
+│   └── console.php
+├── storage/
+│   └── logs/
+├── tests/
+├── vendor/
+├── .env
+├── .env.example
+├── artisan
+├── composer.json
+└── composer.lock
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="sliders" href="/guides/configuration">
+    Configure environment variables and settings
+  </Card>
+  <Card title="Deployment" icon="rocket" href="/guides/deployment">
+    Deploy to production
+  </Card>
+  <Card title="How It Works" icon="gears" href="/concepts/how-it-works">
+    Understand the architecture
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore API endpoints
+  </Card>
+</CardGroup>

@@ -1,0 +1,504 @@
+---
+title: 'Strategy Pattern Implementation'
+description: 'Understanding the Strategy pattern for bank-specific scraping logic'
+---
+
+## Overview
+
+Mi API BCV uses the **Strategy pattern** to handle different scraping approaches for each bank. This design pattern allows the system to be easily extended with new data sources without modifying existing code.
+
+## Why Strategy Pattern?
+
+Each Venezuelan bank displays exchange rates differently:
+
+- **BCV**: Official rate in `#dolar` element
+- **Banplus**: News ticker with "tasa de cambio" text
+- **BNC**: ItemSpace divs with "USD $ Compra Bs:" label
+- **BDV**: JSON API endpoint (different approach entirely)
+
+The Strategy pattern encapsulates these differences into separate, interchangeable classes.
+
+## Pattern Structure
+
+```
+┌─────────────────────┐
+│   UrlStrategy       │ (Interface)
+│   - getValue()      │
+└──────────┬──────────┘
+           │
+           │ implements
+           │
+    ┌──────┴───────┬───────────┬──────────┐
+    │              │           │          │
+┌───▼────┐   ┌────▼───┐  ┌────▼───┐  ┌──▼─────┐
+│UrlBcv  │   │UrlBanplus│ │UrlBnc │  │UrlBdv  │
+└────────┘   └──────────┘  └────────┘  └────────┘
+
+         ┌─────────────────────┐
+         │  UrlProviderService │ (Context)
+         │  - getStrategy()    │
+         └─────────────────────┘
+```
+
+## The Strategy Interface
+
+**Location**: `app/Interfaces/UrlStrategy.php`
+
+```php
+namespace App\Interfaces;
+
+interface UrlStrategy
+{
+    public function getValue(): float;
+}
+```
+
+**Contract**: Every strategy must implement `getValue()` and return a float representing the USD/VES exchange rate.
+
+## Concrete Strategies
+
+### UrlBcv Strategy
+
+**Location**: `app/Strategies/Url/UrlBcv.php`
+
+```php
+namespace App\Strategies\Url;
+
+use App\Interfaces\UrlStrategy;
+
+class UrlBcv implements UrlStrategy
+{
+    protected $scraper;
+
+    public function __construct($scraper)
+    {
+        $this->scraper = $scraper;
+    }
+
+    public function getValue(): float
+    {
+        $url = 'https://www.bcv.org.ve/';
+        $value = $this->scraper->scrapeData($url, 'bcv');
+        return $value;
+    }
+}
+```
+
+**Responsibilities**:
+1. Define the target URL (BCV website)
+2. Call ScraperService with 'bcv' identifier
+3. Return the extracted value
+
+### UrlBanplus Strategy
+
+**Location**: `app/Strategies/Url/UrlBanplus.php`
+
+```php
+namespace App\Strategies\Url;
+
+use App\Interfaces\UrlStrategy;
+
+class UrlBanplus implements UrlStrategy
+{
+    protected $scraper;
+
+    public function __construct($scraper)
+    {
+        $this->scraper = $scraper;
+    }
+
+    public function getValue(): float
+    {
+        $url = 'https://www.banplus.com/';
+        $value = $this->scraper->scrapeData($url, 'banplus');
+        return $value;
+    }
+}
+```
+
+Similar structure, different URL and bank identifier.
+
+### UrlBnc Strategy
+
+**Location**: `app/Strategies/Url/UrlBnc.php`
+
+```php
+namespace App\Strategies\Url;
+
+use App\Interfaces\UrlStrategy;
+
+class UrlBnc implements UrlStrategy
+{
+    protected $scraper;
+
+    public function __construct($scraper)
+    {
+        $this->scraper = $scraper;
+    }
+
+    public function getValue(): float
+    {
+        $url = 'https://www.bnc.com.ve/';
+        $value = $this->scraper->scrapeData($url, 'bnc');
+        return $value;
+    }
+}
+```
+
+### UrlBdv Strategy
+
+**Location**: `app/Strategies/Url/UrlBdv.php`
+
+This strategy is more complex because BDV uses a JSON API instead of HTML scraping:
+
+```php
+namespace App\Strategies\Url;
+
+use App\Interfaces\UrlStrategy;
+use Illuminate\Support\Facades\Http;
+
+class UrlBdv implements UrlStrategy
+{
+    protected $scraper;
+
+    public function __construct($scraper)
+    {
+        $this->scraper = $scraper;
+    }
+
+    public function getValue(): float
+    {
+        try {
+            $response = Http::timeout(10)
+                ->withoutVerifying()
+                ->get('https://www.bdv.com.ve/api/v1/exchange-rates');
+
+            if ($response->successful()) {
+                $data = $response->json();
+                return (float) $data['usd_rate'] ?? 0.00;
+            }
+
+            return 0.00;
+        } catch (\Exception $e) {
+            \Log::error("BDV API error: {$e->getMessage()}");
+            return 0.00;
+        }
+    }
+}
+```
+
+**Key Difference**: Instead of calling ScraperService, it directly makes an HTTP request to a JSON API.
+
+<Info>
+This demonstrates the flexibility of the Strategy pattern—different strategies can use completely different approaches while maintaining the same interface.
+</Info>
+
+## The Context: UrlProviderService
+
+**Location**: `app/Services/UrlProviderService.php`
+
+The UrlProviderService acts as the **context** in the Strategy pattern. It manages and provides access to concrete strategies.
+
+```php
+namespace App\Services;
+
+use App\Strategies\Url\UrlBcv;
+use App\Strategies\Url\UrlBanplus;
+use App\Strategies\Url\UrlBnc;
+use App\Strategies\Url\UrlBdv;
+
+class UrlProviderService
+{
+    protected $scraper;
+    protected $strategies = [];
+
+    public function __construct(ScraperService $scraper)
+    {
+        $this->scraper = $scraper;
+        $this->registerStrategies();
+    }
+
+    protected function registerStrategies()
+    {
+        $this->strategies = [
+            'bcv' => new UrlBcv($this->scraper),
+            'banplus' => new UrlBanplus($this->scraper),
+            'bnc' => new UrlBnc($this->scraper),
+            'bdv' => new UrlBdv($this->scraper),
+        ];
+    }
+
+    public function getStrategy(string $bank): ?UrlStrategy
+    {
+        return $this->strategies[$bank] ?? null;
+    }
+}
+```
+
+**Responsibilities**:
+1. Instantiate ScraperService
+2. Register all available strategies
+3. Provide strategy lookup by bank identifier
+
+## Usage in FetchExchangeRates Command
+
+**Location**: `app/Console/Commands/FetchExchangeRates.php`
+
+```php
+protected array $banco = ['bdv', 'banplus', 'bnc', 'bcv'];
+
+public function handle()
+{
+    foreach ($this->banco as $banco) {
+        try {
+            $this->store($banco);
+        } catch (\Exception $e) {
+            $this->error("Error en {$banco}: " . $e->getMessage());
+        }
+    }
+}
+
+protected function store(string $banco)
+{
+    // Check if record exists for today
+    $exists = ReferenceRecord::where('source', $banco)
+        ->where('date', $today)
+        ->exists();
+
+    if ($exists) {
+        return;
+    }
+
+    // Get strategy and fetch value
+    $value = $this->urlProvider->getStrategy($banco)->getValue();
+
+    if ($value) {
+        $record = new ReferenceRecord();
+        $record->source = $banco;
+        $record->value = $value;
+        $record->date = $today;
+        $record->save();
+    }
+}
+```
+
+**Flow**:
+1. Iterate through bank identifiers
+2. Get appropriate strategy from UrlProviderService
+3. Call `getValue()` on strategy
+4. Save result to database
+
+## Benefits of This Design
+
+### 1. Open/Closed Principle
+
+**Open for extension**: Add new banks by creating new strategy classes
+
+**Closed for modification**: Existing code doesn't need to change
+
+### 2. Single Responsibility
+
+Each strategy class has one job: fetch the rate for its specific bank.
+
+### 3. Easy Testing
+
+You can test each strategy independently:
+
+```php
+use Tests\TestCase;
+use App\Services\ScraperService;
+use App\Strategies\Url\UrlBcv;
+
+class UrlBcvTest extends TestCase
+{
+    public function test_fetches_bcv_rate()
+    {
+        $scraper = new ScraperService();
+        $strategy = new UrlBcv($scraper);
+        
+        $value = $strategy->getValue();
+        
+        $this->assertIsFloat($value);
+        $this->assertGreaterThan(0, $value);
+    }
+}
+```
+
+### 4. Flexibility
+
+Different strategies can use different approaches:
+- HTML scraping (BCV, Banplus, BNC)
+- JSON API (BDV)
+- FTP, database, or any other source
+
+### 5. Maintainability
+
+When a bank changes their website:
+1. Only one strategy class needs updating
+2. Other banks continue working
+3. Changes are isolated and safe
+
+## Adding a New Strategy
+
+See the complete guide: [Adding Banks](/development/adding-banks)
+
+**Quick Steps**:
+
+<Steps>
+  <Step title="Create strategy class">
+    ```php
+    // app/Strategies/Url/UrlNuevoBanco.php
+    namespace App\Strategies\Url;
+    
+    use App\Interfaces\UrlStrategy;
+    
+    class UrlNuevoBanco implements UrlStrategy
+    {
+        protected $scraper;
+        
+        public function __construct($scraper)
+        {
+            $this->scraper = $scraper;
+        }
+        
+        public function getValue(): float
+        {
+            $url = 'https://www.nuevobanco.com.ve/';
+            return $this->scraper->scrapeData($url, 'nuevobanco');
+        }
+    }
+    ```
+  </Step>
+  
+  <Step title="Register in UrlProviderService">
+    ```php
+    protected function registerStrategies()
+    {
+        $this->strategies = [
+            'bcv' => new UrlBcv($this->scraper),
+            'banplus' => new UrlBanplus($this->scraper),
+            'bnc' => new UrlBnc($this->scraper),
+            'bdv' => new UrlBdv($this->scraper),
+            'nuevobanco' => new UrlNuevoBanco($this->scraper), // Add this
+        ];
+    }
+    ```
+  </Step>
+  
+  <Step title="Add parser to ScraperService">
+    ```php
+    return match ($banco) {
+        'banplus' => $this->parseBanplusData($crawler),
+        'bnc' => $this->parseBNCData($crawler),
+        'bcv' => $this->parseBCVData($crawler),
+        'nuevobanco' => $this->parseNuevoBancoData($crawler), // Add this
+        default  => 0.00,
+    };
+    ```
+  </Step>
+  
+  <Step title="Update command">
+    ```php
+    protected array $banco = ['bdv', 'banplus', 'bnc', 'bcv', 'nuevobanco'];
+    ```
+  </Step>
+</Steps>
+
+## Alternative Patterns Considered
+
+### Factory Pattern
+
+Could create strategies on-demand instead of registering upfront.
+
+**Pros**: More memory efficient
+
+**Cons**: More complex, strategies are lightweight anyway
+
+### Command Pattern
+
+Each bank could be a command object.
+
+**Pros**: Built-in undo/retry logic
+
+**Cons**: Overkill for simple rate fetching
+
+### Simple If/Else
+
+```php
+if ($banco === 'bcv') {
+    // scrape BCV
+} elseif ($banco === 'banplus') {
+    // scrape Banplus
+}
+```
+
+**Pros**: Simple, straightforward
+
+**Cons**: 
+- Violates Open/Closed Principle
+- Hard to test
+- Gets messy with many banks
+- High coupling
+
+<Info>
+The Strategy pattern is the right choice here because bank-specific logic is complex enough to warrant separate classes, but not so complex as to require heavier patterns.
+</Info>
+
+## Testing Strategies
+
+Create a test command to verify strategies work:
+
+```php
+// app/Console/Commands/TestStrategy.php
+namespace App\Console\Commands;
+
+use Illuminate\Console\Command;
+use App\Services\UrlProviderService;
+
+class TestStrategy extends Command
+{
+    protected $signature = 'rates:test {bank}';
+    protected $description = 'Test a specific bank strategy';
+
+    public function handle(UrlProviderService $urlProvider)
+    {
+        $bank = $this->argument('bank');
+        
+        $strategy = $urlProvider->getStrategy($bank);
+        
+        if (!$strategy) {
+            $this->error("Strategy not found for: {$bank}");
+            return 1;
+        }
+        
+        $this->info("Testing {$bank} strategy...");
+        
+        try {
+            $value = $strategy->getValue();
+            $this->info("Success! Rate: {$value}");
+        } catch (\Exception $e) {
+            $this->error("Failed: {$e->getMessage()}");
+            return 1;
+        }
+        
+        return 0;
+    }
+}
+```
+
+**Usage**:
+```bash
+php artisan rates:test bcv
+php artisan rates:test banplus
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="ScraperService" icon="magnifying-glass" href="/development/scraper-service">
+    Deep dive into the scraping implementation
+  </Card>
+  <Card title="Adding Banks" icon="plus" href="/development/adding-banks">
+    Step-by-step guide to adding new data sources
+  </Card>
+</CardGroup>

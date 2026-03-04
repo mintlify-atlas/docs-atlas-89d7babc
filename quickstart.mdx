@@ -1,80 +1,251 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get Mi API BCV up and running in under 5 minutes
 ---
 
-## Get started in three steps
+This guide will help you get Mi API BCV running locally in just a few minutes.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Before you begin, ensure you have the following installed:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+- **PHP 8.2 or higher** - [Download PHP](https://www.php.net/downloads.php)
+- **Composer** - [Install Composer](https://getcomposer.org/download/)
+- **SQLite** extension enabled (or MySQL 5.7+ if preferred)
+- **Git** - [Install Git](https://git-scm.com/downloads)
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+The default configuration uses SQLite for simplicity. You can switch to MySQL or PostgreSQL later if needed.
 </Note>
+
+## Installation
+
+<Steps>
+
+<Step title="Clone the repository">
+```bash
+git clone https://github.com/yourusername/mi-api-bcv.git
+cd mi-api-bcv
+```
+</Step>
+
+<Step title="Install dependencies">
+```bash
+composer install
+```
+
+This will install Laravel 12 and all required packages including:
+- Symfony DomCrawler for web scraping
+- Laravel Sanctum for API authentication (optional)
+</Step>
+
+<Step title="Set up environment">
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+The `.env` file is now configured with sensible defaults using SQLite.
+</Step>
+
+<Step title="Create the database">
+```bash
+touch database/database.sqlite
+```
+
+<Info>
+If you prefer MySQL or PostgreSQL, update the `DB_CONNECTION` and related variables in your `.env` file before running migrations.
+</Info>
+</Step>
+
+<Step title="Run migrations">
+```bash
+php artisan migrate
+```
+
+This creates the necessary database tables:
+- `reference_records` - Stores exchange rate data
+- `cache` - Stores cached API responses
+- `jobs` - Handles queue jobs if needed
+</Step>
+
+<Step title="Fetch initial exchange rates">
+```bash
+php artisan rates:update
+```
+
+This command scrapes the current exchange rates from all banks and stores them in the database.
+
+Expected output:
+```
+Iniciando actualización de tasas...
+Banco bdv procesado.
+Banco banplus procesado.
+Banco bnc procesado.
+Banco bcv procesado.
+Tasas actualizadas exitosamente.
+```
+</Step>
+
+<Step title="Start the development server">
+```bash
+php artisan serve
+```
+
+The API is now running at `http://localhost:8000`
+</Step>
+
+</Steps>
+
+## Test Your Installation
+
+### Get all current rates
+
+```bash
+curl http://localhost:8000/
+```
+
+Expected response:
+```json
+{
+  "message": "Consulta exitosa",
+  "bdv": {
+    "value": 45.26,
+    "date": "2026-03-04"
+  },
+  "banplus": {
+    "value": 45.30,
+    "date": "2026-03-04"
+  },
+  "bnc": {
+    "value": 45.28,
+    "date": "2026-03-04"
+  },
+  "bcv": {
+    "value": 45.25,
+    "date": "2026-03-04"
+  }
+}
+```
+
+### Get rates for a specific date and bank
+
+```bash
+curl http://localhost:8000/info/2026-03-04/bcv
+```
+
+Response:
+```json
+{
+  "message": "Consulta exitosa",
+  "bcv": {
+    "value": 45.25,
+    "date": "2026-03-04"
+  }
+}
+```
+
+## Set Up Automatic Updates
+
+To keep exchange rates updated automatically, set up the Laravel scheduler:
+
+<Tabs>
+<Tab title="Linux/macOS">
+Edit your crontab:
+```bash
+crontab -e
+```
+
+Add this line:
+```cron
+* * * * * cd /path/to/mi-api-bcv && php artisan schedule:run >> /dev/null 2>&1
+```
+</Tab>
+
+<Tab title="Windows">
+Use Task Scheduler to run this command every minute:
+```batch
+cd C:\path\to\mi-api-bcv && php artisan schedule:run
+```
+</Tab>
+</Tabs>
+
+<Info>
+The scheduler is configured to run the `rates:update` command 11 times daily at specific hours (00:00, 00:30, 02:00, 03:00, 03:30, 04:00, 05:00, 05:30, 06:30, 07:00, 07:30) when bank websites typically update their rates.
+</Info>
+
+## API Endpoints
+
+The API provides two main endpoints:
+
+### GET /
+
+Returns current exchange rates from all banks for today.
+
+**Parameters**: None
+
+**Response**: JSON object with rates from all sources
+
+### GET /info/\{date\}/\{source?\}
+
+Returns exchange rates for a specific date, optionally filtered by bank.
+
+**Parameters**:
+- `date` (required) - Date in YYYY-MM-DD format
+- `source` (optional) - Bank identifier: `bcv`, `banplus`, `bnc`, or `bdv`
+
+**Examples**:
+```bash
+# All banks for a specific date
+curl http://localhost:8000/info/2026-03-04
+
+# Specific bank and date
+curl http://localhost:8000/info/2026-03-04/bcv
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="How It Works" icon="gears" href="/concepts/how-it-works">
+    Learn about the scraping architecture
+  </Card>
+  <Card title="Configuration" icon="sliders" href="/guides/configuration">
+    Customize environment variables
+  </Card>
+  <Card title="Deployment" icon="rocket" href="/guides/deployment">
+    Deploy to production
+  </Card>
+  <Card title="Data Sources" icon="database" href="/concepts/data-sources">
+    Understand the bank data sources
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<Accordion title="No rates returned (404 error)">
+This means no exchange rates have been fetched yet. Run:
+```bash
+php artisan rates:update
+```
+</Accordion>
+
+<Accordion title="Scraping fails for a specific bank">
+Some banks may temporarily block requests or change their website structure. Check the logs:
+```bash
+tail -f storage/logs/laravel.log
+```
+
+The system is designed to continue working even if one bank fails.
+</Accordion>
+
+<Accordion title="Cache not working">
+Ensure your cache configuration is correct in `.env`:
+```env
+CACHE_STORE=database
+```
+
+Clear the cache if needed:
+```bash
+php artisan cache:clear
+```
+</Accordion>
