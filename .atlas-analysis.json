@@ -1,0 +1,68 @@
+{
+  "projectType": "api-service",
+  "projectName": "Mi API BCV",
+  "projectDescription": "API para consultar tasas de cambio del BCV y bancos nacionales de Venezuela mediante web scraping",
+  "theme": "aspen",
+  "primaryColor": "#040404",
+  "lightColor": "#ef370f",
+  "darkColor": "#f79d72",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart"]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": ["concepts/how-it-works", "concepts/data-sources", "concepts/caching"]
+          },
+          {
+            "group": "Guides",
+            "pages": ["guides/installation", "guides/configuration", "guides/deployment"]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Endpoints",
+            "pages": ["api/overview", "api/get-current-rates", "api/get-historical-rates"]
+          },
+          {
+            "group": "Response Format",
+            "pages": ["api/response-structure", "api/error-handling"]
+          }
+        ]
+      },
+      {
+        "tab": "Development",
+        "groups": [
+          {
+            "group": "Architecture",
+            "pages": ["development/architecture", "development/scraper-service", "development/strategy-pattern"]
+          },
+          {
+            "group": "Extending",
+            "pages": ["development/adding-banks", "development/scheduler"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Web scraping de tasas de cambio USD/VES desde BCV, Banplus, BNC y BDV",
+    "API REST con endpoints para consultar tasas actuales e históricas",
+    "Sistema de caché para optimizar rendimiento y reducir requests",
+    "Comando cron automático para actualización diaria de tasas",
+    "Patrón Strategy para agregar nuevas fuentes de datos fácilmente"
+  ],
+  "publicApiSurface": [
+    "GET / - Obtener tasas actuales de todos los bancos",
+    "GET /info/{date}/{source?} - Obtener tasas por fecha y fuente específica",
+    "php artisan rates:update - Comando para actualizar tasas manualmente"
+  ]
+}
